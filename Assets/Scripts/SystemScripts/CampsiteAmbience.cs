@@ -26,6 +26,10 @@ public class CampsiteAmbience : MonoBehaviour
 
     [SerializeField]
     private ParticleSystem fireParticles;
+    [SerializeField]
+    private Light fireLight;
+
+    private Coroutine soundCoroutine;
 
     void Start() {
         Player = GameObject.Find("Player");
@@ -35,6 +39,22 @@ public class CampsiteAmbience : MonoBehaviour
         waterAudio.volume = PlayerPrefs.GetInt("AmbienceVolume") / 150f;
         fireAudio.volume = PlayerPrefs.GetInt("AmbienceVolume") / 50f;
         backgroundNoise.volume = PlayerPrefs.GetInt("AmbienceVolume") / 1000f;
+        StartCoroutine(FireLightFlicker());
+    }
+
+    private IEnumerator FireLightFlicker() {
+        float originalIntensity = fireLight.intensity;
+        float originalRange = fireLight.range;
+        while(true) {
+            if(PlayerUI.paused) {
+                yield return null;
+                continue;
+            }
+
+            fireLight.intensity = originalIntensity + Random.Range(-4f, 3f);
+            fireLight.range = originalRange + Random.Range(-2f, 2f);
+            yield return new WaitForSeconds(Random.Range(0.075f, 0.2f));
+        }
     }
 
     private void ChangeAudioDirection() {
@@ -69,9 +89,11 @@ public class CampsiteAmbience : MonoBehaviour
         }
 
         if(ambienceTimer >= ambienceReplayDelay) {
-            StopAllCoroutines();
+            if(soundCoroutine != null) {
+                StopCoroutine(soundCoroutine);
+            }
             ChangeAudioDirection();
-            StartCoroutine(PlayRandomSound());
+            soundCoroutine = StartCoroutine(PlayRandomSound());
         } else {
             ambienceTimer += Time.deltaTime;
         }
