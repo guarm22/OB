@@ -449,6 +449,15 @@ public class DivergenceControl : MonoBehaviour {
         }
     }
 
+    public bool IsDivergenceInRoom(String room) {
+        if(Rooms.ContainsKey(room)) {
+            if(Rooms[room] > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void Update() {
         if(GameSystem.Instance.GameOver || PlayerUI.paused) {
             return;
