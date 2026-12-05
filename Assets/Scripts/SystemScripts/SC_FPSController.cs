@@ -404,6 +404,10 @@ public class SC_FPSController : MonoBehaviour
     }
 
     public void CameraZoom() {
+        if(PlayerUI.Instance.reportDeviceUp) {
+            return;
+        }
+
         if(Input.GetKey(KeybindManager.instance.GetKeybind("Zoom"))) {
             SlowlyZoom(30);
             isZoomed = true;

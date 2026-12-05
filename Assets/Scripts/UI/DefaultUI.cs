@@ -32,13 +32,16 @@ public class DefaultUI : MonoBehaviour {
     public GameObject verifyingBar;
 
     public GameObject collectibleNearby;
+
+    private Coroutine timerCoroutine;
+
     void Start() {
         originalText = startingText.text;
         originalPos = timer.transform.position;
         originalScale = timer.transform.localScale;
         startingText.text = "";
         audioSource = this.gameObject.AddComponent<AudioSource>();
-        StartCoroutine(TimerAnimation());
+        timerCoroutine = StartCoroutine(TimerAnimation());
     }
 
     public IEnumerator TimerAnimation() {
@@ -80,6 +83,7 @@ public class DefaultUI : MonoBehaviour {
     }
 
     private void forceFinishAnim() {
+        StopCoroutine(timerCoroutine);
         timer.transform.DOMove(originalPos, 0.1f);
         timer.transform.DOScale(originalScale, 0.1f);
         //remove text
@@ -165,7 +169,7 @@ public class DefaultUI : MonoBehaviour {
         if(PlayerUI.paused || GameSystem.Instance.GameOver) {
             return;
         }
-        if(PlayerUI.Instance.havePausedAtleastOnce && isTimerAnimFinished==false) {
+        if((PlayerUI.Instance.havePausedAtleastOnce || PlayerUI.Instance.reportDeviceUp) && isTimerAnimFinished==false) {
             forceFinishAnim();
         }
         SetText();

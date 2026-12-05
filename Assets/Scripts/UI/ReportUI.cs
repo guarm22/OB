@@ -54,6 +54,18 @@ public class ReportUI : MonoBehaviour {
     private GameObject activeStatic = null;
     public GameObject background;
 
+    [SerializeField]
+    private AudioClip pingSound;
+    private bool pingOnCooldown = false;
+
+    [SerializeField]
+    private TMP_Text pingText;
+    [SerializeField]
+    private GameObject pingOverlay;
+
+
+    private Coroutine scrambleCoroutine;
+
     void Start() {
         CreateUI();
         Instance = this;
@@ -125,12 +137,14 @@ public class ReportUI : MonoBehaviour {
     public void ScrambleUI(bool active) {
         ScrambledUI = active;
         if(active) {
-            StartCoroutine(Scramble());
+            scrambleCoroutine = StartCoroutine(Scramble());
             CreateStatic();
         }
         else {
             DeleteStatic();
-            StopAllCoroutines();
+            if(scrambleCoroutine != null) {
+                StopCoroutine(scrambleCoroutine);
+            }
             ResetSelections();
         }
     }
@@ -347,16 +361,100 @@ public class ReportUI : MonoBehaviour {
 
             EventTrigger trigger = child.AddComponent<EventTrigger>();
             rooms.Add(child.gameObject);
-            // Create a new entry for the click event
-            EventTrigger.Entry entry = new EventTrigger.Entry();
-            entry.eventID = EventTriggerType.PointerClick;
-
-            // Add a callback to the entry
-            entry.callback.AddListener(delegate { SelectRoom(child); });
-
-            // Add the entry to the trigger
-            trigger.triggers.Add(entry);
+            AddRoomClickTrigger(trigger, child, PointerEventData.InputButton.Left);
+            AddRoomClickTrigger(trigger, child, PointerEventData.InputButton.Middle);
+            AddRoomClickTrigger(trigger, child, PointerEventData.InputButton.Right);
         }
+    }
+
+    private void AddRoomClickTrigger(EventTrigger trigger, GameObject room, PointerEventData.InputButton button) {
+        EventTrigger.Entry entry = new EventTrigger.Entry();
+        entry.eventID = EventTriggerType.PointerClick;
+        entry.callback.AddListener(delegate(BaseEventData eventData) {
+            PointerEventData pointerEventData = eventData as PointerEventData;
+            if(pointerEventData != null && pointerEventData.button == button) {
+                if(button == PointerEventData.InputButton.Left) {
+                    SelectRoom(room);
+                }
+                else if(button == PointerEventData.InputButton.Middle) {
+                    PingRoom(room);
+                }
+            }
+        });
+        trigger.triggers.Add(entry);
+    }
+
+    private void PingRoom(GameObject room)  {
+        if(room == null) {return;}
+        if(pingOnCooldown) {return;}
+        bool hasDivergence = DivergenceControl.Instance.IsDivergenceInRoom(room.name);
+        float pingOverlayTime = 5f;
+
+        StartCoroutine(PingTextOverlay(room, pingOverlayTime));
+        StartCoroutine(PingRoomBackground(room, hasDivergence, pingOverlayTime));
+    }
+
+    private IEnumerator PingRoomBackground(GameObject room, bool hasDivergence, float overlayTime) {
+        pingOnCooldown = true;
+        Color originalColor = room.transform.GetChild(0).GetComponent<Image>().color;
+        Color colorToBeSet = hasDivergence ? Color.red : Color.green;
+        if(hasDivergence) {
+            ChangeBGColor(room, Color.red);
+        }
+        else {
+            ChangeBGColor(room, Color.green);
+        }
+        yield return new WaitForSeconds(overlayTime);
+        overlayTime += 2f;
+        
+        float timer = 0f;
+        while(timer < overlayTime) {
+            if(PlayerUI.paused) {
+                yield return null;
+                continue;
+            }
+            if(SelectedRoom == room.name) {
+                originalColor = SelectedBGColor;
+            }
+            else {
+                originalColor = OriginalBGColor;
+            }
+
+            //fade the color back to original over time
+            float t = timer / overlayTime;
+            Color newColor = Color.Lerp(colorToBeSet, originalColor, t);
+            ChangeBGColor(room, newColor);
+
+            timer += Time.deltaTime;
+            yield return null;
+        }
+
+        ChangeBGColor(room, originalColor);
+        
+    }
+
+    private IEnumerator PingTextOverlay(GameObject room, float overlayTime) {
+        pingOnCooldown = true;
+        pingOverlay.SetActive(true);
+        AudioSource.PlayClipAtPoint(pingSound, room.transform.position);
+        pingText.text = "";
+        String text = "Pinging " + room.name;
+        for(int i = 0; i < text.Length; i++) {
+            pingText.text = text.Substring(0, i+1);
+            yield return new WaitForSeconds(0.05f);
+        }
+        for(int i = 0; i < 5; i++) {
+            if(PlayerUI.paused) {
+                yield return null;
+                i -= 1;
+                continue;
+            }
+
+            pingText.text = text + new String('.', i+1);
+            yield return new WaitForSeconds((overlayTime-.85f)/4.5f);
+        }
+        pingOverlay.SetActive(false);
+        pingOnCooldown = false;
     }
 
     private void ChangeBGColor(GameObject room, Color color) {
