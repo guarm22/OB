@@ -54,14 +54,25 @@ public class ReportUI : MonoBehaviour {
     private GameObject activeStatic = null;
     public GameObject background;
 
+
+    private float pingCooldown = 20f;
     [SerializeField]
     private AudioClip pingSound;
+    [SerializeField]
+    private AudioClip pingFailSound;
     private bool pingOnCooldown = false;
-
     [SerializeField]
     private TMP_Text pingText;
     [SerializeField]
     private GameObject pingOverlay;
+    [SerializeField]
+    private AudioClip correctPingSound;
+    [SerializeField]
+    private AudioClip incorrectPingSound;
+    private float pingCost = 25f;
+
+    [SerializeField]
+    private TMP_Text pingCostText;
 
 
     private Coroutine scrambleCoroutine;
@@ -84,6 +95,7 @@ public class ReportUI : MonoBehaviour {
         UpdateButton();
         UpdateStatus();
         UpdateEnergyCost();
+        UpdatePingAvailability();
 
         if(PunctureCollapse.Instance.isCollapsing) {
             if(!PlayerUI.Instance.reportDeviceUp) {return;}
@@ -213,6 +225,21 @@ public class ReportUI : MonoBehaviour {
         String creatureCost = SelectedTypes.Contains("Creature") ? "/"+(totalCost-15).ToString() : "";
         energyCostText.text = "Energy Cost: " + (SelectedTypes.Count*DivergenceControl.Instance.EnergyPerGuess).ToString() + creatureCost + "%";
     }   
+
+    private void UpdatePingAvailability() {
+        if(GameSystem.Instance.CurrentEnergy < pingCost || pingOnCooldown) {
+            pingCostText.color = Color.red;
+        }
+        else if(GameSystem.Instance.CurrentEnergy < pingCost+5) {
+            pingCostText.color = Color.yellow;
+        }
+        else {
+            pingCostText.color = Color.green;
+        }
+        string available = pingOnCooldown ? "Offline" : "Ready";
+        string pingCostString = pingOnCooldown ? "" : "(" + this.pingCost.ToString() + "%)";
+        pingCostText.text = "Ping: " + available + " " + pingCostString;
+    }
 
 
     private IEnumerator BlinkLight(Light light, float speed, float normalIntensity) {
@@ -386,16 +413,35 @@ public class ReportUI : MonoBehaviour {
 
     private void PingRoom(GameObject room)  {
         if(room == null) {return;}
-        if(pingOnCooldown) {return;}
+        if(pingOnCooldown) {PingOnCooldown(); return;}
         bool hasDivergence = DivergenceControl.Instance.IsDivergenceInRoom(room.name);
         float pingOverlayTime = 5f;
 
-        StartCoroutine(PingTextOverlay(room, pingOverlayTime));
+        StartCoroutine(PingTextOverlay(room, hasDivergence, pingOverlayTime));
         StartCoroutine(PingRoomBackground(room, hasDivergence, pingOverlayTime));
+        StartCoroutine(PingCooldown());
+    }
+
+    private void PingOnCooldown() {
+        AudioSource.PlayClipAtPoint(pingFailSound, playerLoc.transform.position);
+    }
+
+    private IEnumerator PingCooldown() {
+        pingOnCooldown = true;
+        float timer = 0f;
+        while(timer < pingCooldown) {
+            if(PlayerUI.paused) {
+                yield return null;
+                continue;
+            }
+            timer += Time.deltaTime;
+            yield return null;
+        }
+
+        pingOnCooldown = false;
     }
 
     private IEnumerator PingRoomBackground(GameObject room, bool hasDivergence, float overlayTime) {
-        pingOnCooldown = true;
         Color originalColor = room.transform.GetChild(0).GetComponent<Image>().color;
         Color colorToBeSet = hasDivergence ? Color.red : Color.green;
         if(hasDivergence) {
@@ -424,17 +470,14 @@ public class ReportUI : MonoBehaviour {
             float t = timer / overlayTime;
             Color newColor = Color.Lerp(colorToBeSet, originalColor, t);
             ChangeBGColor(room, newColor);
-
             timer += Time.deltaTime;
             yield return null;
         }
-
         ChangeBGColor(room, originalColor);
         
     }
 
-    private IEnumerator PingTextOverlay(GameObject room, float overlayTime) {
-        pingOnCooldown = true;
+    private IEnumerator PingTextOverlay(GameObject room, bool hasDivergence, float overlayTime) {
         pingOverlay.SetActive(true);
         AudioSource.PlayClipAtPoint(pingSound, room.transform.position);
         pingText.text = "";
@@ -453,8 +496,22 @@ public class ReportUI : MonoBehaviour {
             pingText.text = text + new String('.', i+1);
             yield return new WaitForSeconds((overlayTime-.85f)/4.5f);
         }
+        PingSound(hasDivergence);
         pingOverlay.SetActive(false);
-        pingOnCooldown = false;
+        PlayerDebuffs.Instance.Energy(pingCost);
+    }
+
+    private void PingSound(bool hasDivergence) {
+        audioSource.clip = hasDivergence ? correctPingSound : incorrectPingSound;
+
+        if(hasDivergence) {
+            //audioSource.pitch = UnityEngine.Random.Range(0.9f, 1.1f);
+            audioSource.pitch = UnityEngine.Random.Range(0.5f, 0.6f);
+            audioSource.Play();
+        }
+        else {
+            audioSource.Play();
+        }
     }
 
     private void ChangeBGColor(GameObject room, Color color) {

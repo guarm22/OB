@@ -83,6 +83,9 @@ public class DefaultUI : MonoBehaviour {
     }
 
     private void forceFinishAnim() {
+        if(isTimerAnimFinished || SceneManager.GetActiveScene().name == "Tutorial") {
+            return;
+        }
         StopCoroutine(timerCoroutine);
         timer.transform.DOMove(originalPos, 0.1f);
         timer.transform.DOScale(originalScale, 0.1f);
