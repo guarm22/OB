@@ -141,7 +141,16 @@ public class GameSystem : MonoBehaviour {
             return;
         }
         if(divergenceObj != null && (Difficulty == "Easy" || Difficulty == "Normal")) {
-            AudioSource.PlayClipAtPoint(DisappearSound, divergenceObj.Obj.transform.position);
+            GameObject gameObject = new GameObject("DivergenceActivationSound");
+            gameObject.transform.position = divergenceObj.Obj.transform.position;
+            AudioSource audioSource = (AudioSource)gameObject.AddComponent(typeof(AudioSource));
+            audioSource.clip = DisappearSound;
+            audioSource.rolloffMode = AudioRolloffMode.Linear;
+            audioSource.maxDistance = 200f;
+            audioSource.volume = PlayerPrefs.GetInt("AlertVolume")/100f;
+            audioSource.spatialBlend = 1f;
+            audioSource.Play();
+            Destroy(gameObject, DisappearSound.length * ((Time.timeScale < 0.01f) ? 0.01f : Time.timeScale));
             return;
         }
 
